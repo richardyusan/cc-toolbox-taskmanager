@@ -1,0 +1,10 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Stands in for termux-am, for Task Manager only. The termuxgui library opens its window through a broadcast; in root mode
+# the system's `am` sends it with FLAG_INCLUDE_STOPPED_PACKAGES (0x20), so it arrives even if Termux:GUI was never opened.
+# Without root, or when su fails, the real termux-am does the job.
+B=/data/data/com.termux/files/usr/bin
+real() { "$B/termux-am" "$@" 2>/dev/null || exec "$B/am" "$@"; exit; }
+[ "$1" = broadcast ] && [ "$2" = -n ] && [[ "$3" == com.termux.gui/* ]] || real "$@"
+grep -q '"root": *false' "${TM_HOME:-$HOME}/.config/cc-taskmanager.json" 2>/dev/null && real "$@"
+args=""; for a in "$@"; do args+=" '${a//\'/}'"; done
+su -c "/system/bin/am $args -f 0x20 --user 0 >/dev/null 2>&1" 2>/dev/null || real "$@"
