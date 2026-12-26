@@ -106,6 +106,14 @@ bash demo/run.sh            # or: bash demo/run.sh light
 
 `bash install.sh --uninstall` removes everything again.
 
+### As an APK, without Termux
+
+[`android/`](android) turns the same Python code into a normal app for arm64 phones with Android 8 or newer. It brings its own Python, so neither
+Termux nor Termux:GUI is needed. For root mode, allow **Task Manager** in KernelSU or Magisk and open the app again.
+
+GitHub Actions builds it (workflow **APK**) and tries every build on an emulator. The result is *not signed*, and Android refuses unsigned apps, so
+sign it with your own key: `apksigner sign --ks my-key.p12 app-release-unsigned.apk`.
+
 ## With and without root
 
 | | Root (KernelSU, Magisk) | No root |

@@ -22,8 +22,10 @@ adb shell settings put system user_rotation 0; sleep 6; shot 5-portrait
 echo "== collector as root"
 D=/data/data/$P/files/tm; L=$(adb shell pm path $P | head -1 | sed 's/package://;s/\r//;s#/base.apk##')
 S=$(adb shell ls "$L/lib" | head -1 | tr -d '\r')
+CMD=$(python3 android/smoke/root_command.py "$D" "$L/lib/$S" "/data/data/$P/files/home")
+echo "$CMD" > "$OUT/root-command.sh"; adb push "$OUT/root-command.sh" /data/local/tmp/tm-root.sh > /dev/null
 adb shell "(echo '{\"id\":1,\"cmd\":\"sampel\",\"sistem\":true,\"kernel\":true}'; sleep 3; echo '{\"id\":2,\"cmd\":\"sampel\",\"sistem\":true,\"kernel\":true}'; sleep 6) | \
-  PYTHONHOME=$D/py PYTHONUTF8=1 LD_LIBRARY_PATH=$L/lib/$S $L/lib/$S/libtmpython.so $D/tm_data.py --layani" > "$OUT/root.txt"
+  sh /data/local/tmp/tm-root.sh" > "$OUT/root.txt"
 python3 - "$OUT/root.txt" <<'P'
 import json, sys
 r = {d["id"]: d["r"] for d in map(json.loads, open(sys.argv[1], encoding="utf-8"))}

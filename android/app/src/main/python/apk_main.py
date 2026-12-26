@@ -1,6 +1,6 @@
 """Starts Task Manager inside the APK. taskmanager.py and the tm_*.py modules are the same files as in Termux: they are unpacked from the
 assets, because the collector is a separate Python process (as root, through su) and needs real files."""
-import io, os, py_compile, shutil, sys, time, zipfile
+import io, json, os, py_compile, shutil, sys, time, warnings, zipfile
 
 
 def pasang(aset, data, abi, cap):
@@ -45,11 +45,12 @@ def jalan(jendela, data, lib, abi, cap):
     os.makedirs(simpan, exist_ok=True)
     sys.stdout = sys.stderr = open(os.path.join(simpan, "log.txt"), "w", buffering=1, encoding="utf-8", errors="replace")
     print(time.strftime("== %F %T"), "start, version", cap, "pid", os.getpid())
+    warnings.simplefilter("ignore", ResourceWarning)      # Chaquopy switches these on
     akar = pasang(jendela, data, abi, cap)
     sys.executable = os.path.join(lib, "libtmpython.so")
     lingkungan = {"PYTHONHOME": os.path.join(akar, "py"), "PYTHONUTF8": "1", "LD_LIBRARY_PATH": lib}
     os.environ.update(lingkungan, TM_HOME=rumah, TM_HOST="Task Manager", TM_BATTERY=os.path.join(data, "battery.json"),
-                      TM_ENV=" ".join(f"{k}={v}" for k, v in lingkungan.items()))
+                      TM_ENV=json.dumps(lingkungan))
     import termuxgui
     termuxgui.jendela = jendela
     if akar not in sys.path:

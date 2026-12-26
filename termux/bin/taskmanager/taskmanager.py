@@ -89,6 +89,17 @@ def _baca_pesan_fd(s):
 tg_msg.read_msg, tg_msg.read_msg_fd = _baca_pesan, _baca_pesan_fd
 
 
+def perintah_root(skrip):
+    if INDUK == "Termux":
+        env = f"PREFIX={os.environ.get('PREFIX', '')} HOME={RUMAH} PATH=/system/bin:/system/xbin"
+        return ["su", "-c", f"exec /system/bin/env {env} {shlex.join(skrip)}"]
+    # the APK: no `env`, because the path of an installed app contains "=" and env would take it for a variable; and through a shell, because
+    # Android hides su until root is allowed (the shell then ends, which counts as denied)
+    env = {"HOME": RUMAH, "PATH": "/system/bin:/system/xbin", **json.loads(os.environ["TM_ENV"])}
+    ekspor = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
+    return ["/system/bin/sh", "-c", "exec su -c " + shlex.quote(f"export {ekspor}; exec {shlex.join(skrip)}")]
+
+
 class Mesin:
     """The collector process (tm_data.py) and the JSON conversation with it."""
 
@@ -97,10 +108,7 @@ class Mesin:
         self.mulai = time.monotonic()
         skrip = [sys.executable, PENGUMPUL or os.path.join(SINI, "tm_data.py"), "--layani"]
         if root and not PENGUMPUL:
-            env = f"PREFIX={os.environ.get('PREFIX', '')} HOME={RUMAH} PATH=/system/bin:/system/xbin {os.environ.get('TM_ENV', '')}"
-            skrip = ["su", "-c", f"exec /system/bin/env {env} {shlex.join(skrip)}"]
-            if INDUK != "Termux":                         # Android hides su until root is allowed: the shell then ends, which counts as denied
-                skrip = ["/system/bin/sh", "-c", "exec " + shlex.join(skrip)]
+            skrip = perintah_root(skrip)
         self.p = subprocess.Popen(skrip, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr, start_new_session=True)
         threading.Thread(target=self._baca, daemon=True).start()
 
