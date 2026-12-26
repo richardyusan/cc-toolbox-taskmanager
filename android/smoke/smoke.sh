@@ -6,6 +6,7 @@ LOG=/data/data/$P/files/home/.cache/cc-taskmanager/log.txt
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 gagal() { echo "FAILED: $1"; shot failed; adb shell cat $LOG || true; adb logcat -d > "$OUT/logcat.txt"; exit 1; }
 adb root; sleep 3; adb wait-for-device
+adb shell settings put global hide_error_dialogs 1          # the launcher of a slow emulator may hang; not our app
 adb install -r "$APK"; adb logcat -c
 adb shell am start -W -n $P/.MainActivity
 for i in $(seq 90); do adb shell cat $LOG 2>/dev/null | grep -q "collector ready" && break; sleep 1; done

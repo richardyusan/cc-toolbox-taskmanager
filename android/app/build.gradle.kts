@@ -5,7 +5,7 @@ plugins {
 
 val abi = (findProperty("abi") as String?) ?: "arm64-v8a"          // -Pabi=x86_64 for the emulator
 val py = "3.13"
-val source = file("../../termux/bin/taskmanager")                  // the same code that runs in Termux
+val pythonSource = file("../../termux/bin/taskmanager")                  // the same code that runs in Termux
 val genAssets = layout.buildDirectory.dir("generated/tm/assets")
 val genLibs = layout.buildDirectory.dir("generated/tm/jniLibs")
 
@@ -38,7 +38,7 @@ chaquopy {
 }
 
 val copySource by tasks.registering(Sync::class) {
-    from(source) { include("*.py", "icon.png") }
+    from(pythonSource) { include("*.py", "icon.png") }
     into(genAssets.map { it.dir("tm") })
 }
 
