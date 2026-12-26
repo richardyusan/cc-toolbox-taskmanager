@@ -645,7 +645,10 @@ def layani():
 
 if __name__ == "__main__":
     if "--layani" in sys.argv:
-        layani()
+        try:
+            layani()
+        except BrokenPipeError:                       # the window closed while the collector was starting
+            os._exit(0)
     else:
         p = Pengumpul()
         o = {"sistem": "--all" in sys.argv, "kernel": "--all" in sys.argv}

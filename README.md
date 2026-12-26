@@ -124,7 +124,10 @@ Root mode, system processes and kernel threads are switches in the settings.
 - It only reads. The exceptions are the buttons you press: Force stop and × need **two taps**.
 - The core of Android, SystemUI and Termux itself cannot be stopped from here.
 - No network access, no analytics. Everything stays on the phone, in `~/.config` and `~/.cache/cc-taskmanager`.
-- It refreshes only while you look at it. Screen off or window closed means no CPU use at all.
+- **Minimized means zero.** It reads only while you look at it. Minimize it or turn the screen off and reading stops at once, the root process
+  ends after 10 seconds, and after 1 minute the app closes itself. That last step matters: as long as any window exists, the Termux:GUI plugin
+  itself wakes up 700 to 1000 times per second. Open it again within an hour and you are back on the same tab. In Settings, *When minimized*
+  changes the minute to 5 or 30 minutes, or to only pause.
 - Measured on a Poco F1 with a refresh every 3 seconds: about 17% of one core for the app, 2% of the whole CPU, plus about 7% of one core in
   Android and Termux:GUI. Choose 5 or 10 seconds to use less.
 

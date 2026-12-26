@@ -18,12 +18,13 @@ from tm_lukis import ang, jam, jamak, lama, persen, tanggal, ukuran
 RUMAH = os.environ.get("TM_HOME") or os.path.expanduser("~")
 PENGUMPUL = os.environ.get("TM_COLLECTOR")
 SETELAN, SIMPAN = os.path.join(RUMAH, ".config/cc-taskmanager.json"), os.path.join(RUMAH, ".cache/cc-taskmanager")
-POTRET, JURNAL = os.path.join(SIMPAN, "potret.json"), os.path.join(SIMPAN, "journal.json")
-BAWAAN = {"root": True, "sistem": False, "kernel": False, "jeda": 3, "tema": "ikut", "urut": "baterai"}
+POTRET, JURNAL, LANJUT = (os.path.join(SIMPAN, x) for x in ("potret.json", "journal.json", "resume.json"))
+BAWAAN = {"root": True, "sistem": False, "kernel": False, "jeda": 3, "tema": "ikut", "urut": "baterai", "tutup": 1}
 UJI = os.environ.get("TM_UJI") == "1"                     # show above the lock screen (tests only)
 HILANG, TAMPAK = 0, 2
 TAB = (("aplikasi", "Apps", "aplikasi"), ("proses", "Processes", "daftar"), ("baterai", "Battery", "baterai"), ("log", "Log", "log"))
 URUT = (("baterai", "Battery"), ("cpu", "CPU"), ("ram", "RAM"), ("wake", "Wake"), ("nama", "Name"))
+TIDUR = 10                                                # seconds hidden until the collector is stopped
 MINIMAL = 300                                             # a report covers at least this many seconds
 KOMPONEN = {"cpu": ("CPU", "biru"), "screen": ("Screen", "kuning"), "wakelock": ("Wake lock", "oranye"),
             "sensors": ("Sensors", "hijau"), "camera": ("Camera", "merah")}
@@ -107,6 +108,7 @@ class Mesin:
             except ValueError:
                 continue
             self.antre.put(("jawab", self, d["id"], d["r"]))
+        self.p.wait()
         self.antre.put(("mesin_mati", self))
 
     def minta(self, cmd, lanjut, **kw):
@@ -228,6 +230,12 @@ class App:
         self.bagian, self.berat = "laporan", {}
         self.jeda = self.sibuk = False
         self.tampak, self.hidup, self.berikut, self.minta_t = True, True, 0.0, 0.0
+        self.sembunyi, self.lelap = 0.0, False            # hidden since; collector stopped because of that
+        x = baca_json(LANJUT, {})                         # closed itself a short while ago: go on with the same page
+        if 0 <= time.time() - x.get("t", 0) < 3600 and x.get("tab") in self.batas:
+            self.tab = x["tab"]
+        if x:
+            os.remove(LANJUT)
         self.ditolak, self.mati, self.gulir, self.pesan = False, 0, 0, ""
         a = self.a = tg.Activity(c, lockscreen=True) if UJI else tg.Activity(c)
         a.interceptbackbutton(True)
@@ -366,6 +374,11 @@ class App:
         if self.sibuk and kini - self.minta_t > 25:       # the collector hangs: start it again
             log("the collector does not answer")
             self.ganti_mesin()
+        if not self.tampak:
+            if not self.lelap and kini - self.sembunyi >= TIDUR:
+                self.tidur()
+            if self.set["tutup"] and kini - self.sembunyi >= self.set["tutup"] * 60:
+                self.pamit()
         if self.tampak and self.mesin.siap and not self.sibuk and self.berikut <= kini and (not self.jeda or not self.d):
             self.ambil()
 
@@ -378,7 +391,27 @@ class App:
             t.append(self.berikut)
         if self.yakin:
             t.append(self.yakin[1])
+        if not self.tampak:
+            t += [self.sembunyi + TIDUR] * (not self.lelap) + [self.sembunyi + self.set["tutup"] * 60] * bool(self.set["tutup"])
         return min(t) - time.monotonic() if t else 3600
+
+    def tidur(self):
+        """Hidden: nobody looks at the numbers, so the collector (a root process) ends too."""
+        self.lelap, self.sibuk = True, False
+        self.mesin.siap = False
+        self.mesin.tutup()
+        log("hidden: collector stopped")
+
+    def pamit(self):
+        """Hidden for long: close completely. As long as a window exists the Termux:GUI plugin wakes up hundreds of times per second,
+        and only closing the window stops that."""
+        tulis_json(LANJUT, {"t": round(time.time()), "tab": self.tab})
+        log("hidden for", self.set["tutup"], "min: closed")
+        self.tutup()
+        try:
+            self.a.finish()
+        finally:
+            os._exit(0)
 
     def ambil(self):
         self.sibuk, self.minta_t = True, time.monotonic()
@@ -396,7 +429,8 @@ class App:
             log("collector ready, root =", r["root"])
             if mesin.root and not r["root"]:
                 self.ditolak = True
-            self.minta_drain()
+            if not self.laporan_kini:
+                self.minta_drain()
             if self.tab == "baterai":
                 self.minta_riwayat()
             return
@@ -407,7 +441,7 @@ class App:
             lanjut(r)
 
     def k_mesin_mati(self, mesin):
-        if mesin is not self.mesin or not self.hidup:
+        if mesin is not self.mesin or not self.hidup or self.lelap:
             return
         if mesin.root and not mesin.siap:                 # no su, or permission denied
             log("root denied")
@@ -427,7 +461,7 @@ class App:
 
     def ganti_mesin(self):
         self.mesin.tutup()
-        self.sibuk, self.ditolak, self.halus, self.riwayat = False, False, {}, None
+        self.sibuk, self.ditolak, self.halus, self.riwayat, self.laporan_kini = False, False, {}, None, None
         self.info_diminta.clear()
         self.r_cpu, self.r_ma = [], []
         self.mesin = Mesin(self.set["root"], self.q)
@@ -497,6 +531,9 @@ class App:
         self.sibuk = False
         self.tarik.setrefreshing(False)
         if "grup" not in r:
+            return
+        if not r["dt"] and self.d and self.d["root"] == r["root"]:       # collector just restarted: keep the old numbers until it can compare
+            self.berikut = time.monotonic() + 0.9
             return
         pertama = not self.d or self.d["root"] != r["root"]
         kap = r["neraca"]["kap"]
@@ -993,6 +1030,8 @@ class App:
         isi += [(None, "j2", lambda: L.judul("Appearance")),
                 (("ganti", "jeda"), ("jeda", jeda), lambda: self.pilihan("segar", "Refresh", jeda, "Tap to change: every 2, 3, 5 or 10 seconds. Slower uses less battery.")),
                 (("ganti", "tema"), ("tema", tema), lambda: self.pilihan("tema", "Theme", tema, "Tap to change: follow the system, dark or light.")),
+                (("ganti", "tutup"), ("tutup", s["tutup"]), lambda: self.pilihan("petir", "When minimized", f"{s['tutup']} min" if s["tutup"] else "Pause",
+                    "Reading stops at once. After this time the app also closes itself, so that nothing keeps running. Tap to change: 1, 5, 30 minutes, or only pause.")),
                 (None, "j3", lambda: L.judul("How battery load is calculated")),
                 (None, ("algo", pabrik), lambda: L.catatan(
                     "1. The kernel records how long each app used the CPU at each frequency. Each frequency is multiplied by its current (mA) from " +
@@ -1117,7 +1156,7 @@ class App:
         self.gambar()
 
     def a_ganti(self, k):
-        pilih = {"jeda": (2, 3, 5, 10), "tema": ("ikut", "gelap", "terang")}[k]
+        pilih = {"jeda": (2, 3, 5, 10), "tema": ("ikut", "gelap", "terang"), "tutup": (1, 5, 30, 0)}[k]
         self.set[k] = pilih[(pilih.index(self.set[k]) + 1) % len(pilih)] if self.set[k] in pilih else pilih[0]
         tulis_json(SETELAN, self.set)
         if k == "tema" and self.gelap() != self.mode_gelap:
@@ -1199,6 +1238,11 @@ class App:
     def k_tampak(self, ya):
         if ya and not self.tampak:
             self.berikut = 0.0
+            if self.lelap:
+                self.lelap = False
+                self.mesin = Mesin(self.mesin.root, self.q)
+        elif self.tampak and not ya:
+            self.sembunyi = time.monotonic()
         self.tampak = ya
 
     def k_konfigurasi(self):
