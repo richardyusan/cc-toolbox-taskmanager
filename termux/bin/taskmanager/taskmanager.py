@@ -20,6 +20,7 @@ PENGUMPUL = os.environ.get("TM_COLLECTOR")
 SETELAN, SIMPAN = os.path.join(RUMAH, ".config/cc-taskmanager.json"), os.path.join(RUMAH, ".cache/cc-taskmanager")
 POTRET, JURNAL, LANJUT = (os.path.join(SIMPAN, x) for x in ("potret.json", "journal.json", "resume.json"))
 BAWAAN = {"root": True, "sistem": False, "kernel": False, "jeda": 3, "tema": "ikut", "urut": "baterai", "tutup": 1}
+INDUK = os.environ.get("TM_HOST") or "Termux"             # the app this runs in: Termux, or the APK (android/)
 UJI = os.environ.get("TM_UJI") == "1"                     # show above the lock screen (tests only)
 HILANG, TAMPAK = 0, 2
 TAB = (("aplikasi", "Apps", "aplikasi"), ("proses", "Processes", "daftar"), ("baterai", "Battery", "baterai"), ("log", "Log", "log"))
@@ -96,8 +97,10 @@ class Mesin:
         self.mulai = time.monotonic()
         skrip = [sys.executable, PENGUMPUL or os.path.join(SINI, "tm_data.py"), "--layani"]
         if root and not PENGUMPUL:
-            env = f"PREFIX={os.environ.get('PREFIX', '')} HOME={RUMAH} PATH=/system/bin:/system/xbin"
+            env = f"PREFIX={os.environ.get('PREFIX', '')} HOME={RUMAH} PATH=/system/bin:/system/xbin {os.environ.get('TM_ENV', '')}"
             skrip = ["su", "-c", f"exec /system/bin/env {env} {shlex.join(skrip)}"]
+            if INDUK != "Termux":                         # Android hides su until root is allowed: the shell then ends, which counts as denied
+                skrip = ["/system/bin/sh", "-c", "exec " + shlex.join(skrip)]
         self.p = subprocess.Popen(skrip, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr, start_new_session=True)
         threading.Thread(target=self._baca, daemon=True).start()
 
@@ -647,9 +650,9 @@ class App:
         else:
             self.g_lock.tampil(False)
         if self.ditolak or not self.set["root"]:
-            s = (("Root denied", "Allow root for Termux in KernelSU or Magisk, then tap this card to try again. Until then only the processes of "
-                  "Termux are visible.") if self.ditolak else
-                 ("Running without root", "Android only shows the processes of Termux. Tap to turn on root mode."))
+            s = (("Root denied", f"Allow root for {INDUK} in KernelSU or Magisk, then tap this card to try again. Until then only the processes of "
+                  f"{INDUK} are visible.") if self.ditolak else
+                 ("Running without root", f"Android only shows the processes of {INDUK}. Tap to turn on root mode."))
             self.g_akses.isi(s, lambda: L.catatan(s[1], "perisai", "kuning", s[0]))
         else:
             self.g_akses.tampil(False)
@@ -1023,7 +1026,7 @@ class App:
         isi = [(None, "j1", lambda: L.judul("What to read"))]
         for k, ik, j, ket, mati in (
                 ("root", "perisai", "Root mode", "Reads every process, wake locks and the power data of each app, and can stop apps. When off, only the processes of "
-                 "Termux are visible.", False),
+                 f"{INDUK} are visible.", False),
                 ("sistem", "android", "System processes", "Also list built-in apps and the core services of Android.", not s["root"]),
                 ("kernel", "cip", "Kernel threads", "Show the load of the Linux kernel as one group. Needs System processes.", not s["root"] or not s["sistem"])):
             isi.append((("ubah", k) if not mati else None, (k, s[k], mati), lambda ik=ik, j=j, ket=ket, k=k, mati=mati: L.saklar(ik, j, ket, s[k], mati)))
@@ -1276,7 +1279,8 @@ class App:
 
 
 def main():
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     os.makedirs(SIMPAN, exist_ok=True)
     with tg.Connection() as c:
         app = None

@@ -159,7 +159,8 @@ class Pengumpul:
 
             def ambil():
                 try:
-                    x = json.loads(perintah("/data/data/com.termux/files/usr/bin/termux-battery-status", batas=8))
+                    x = json.loads(baca(os.environ["TM_BATTERY"]) if "TM_BATTERY" in os.environ else
+                                   perintah("/data/data/com.termux/files/usr/bin/termux-battery-status", batas=8))
                 except ValueError:
                     return
                 ma = abs(x.get("current") or 0)

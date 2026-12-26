@@ -11,6 +11,7 @@ TERANG = dict(latar="#EFF3F8", kartu="#FFFFFF", kartu2="#E6ECF3", garis="#D5DEE8
               merah="#DC2626", abu="#94A3B8", diatas="#FFFFFF")
 WARNA_TINGKAT = ("hijau", "kuning", "oranye", "merah")
 AVATAR = ("#0EA5E9", "#8B5CF6", "#EC4899", "#F59E0B", "#10B981", "#6366F1", "#EF4444", "#14B8A6", "#D946EF", "#64748B")
+CPU_SENDIRI = "App CPU" if os.environ.get("TM_HOST") else "Termux CPU"
 HURUF = ("/system/fonts/Roboto-Regular.ttf", "/system/fonts/RobotoStatic-Regular.ttf", "/system/fonts/DroidSans.ttf",
          "/proc/1/root/system/fonts/Roboto-Regular.ttf")
 HURUF_ASIA = ("/system/fonts/NotoSansCJK-Regular.ttc", "/proc/1/root/system/fonts/NotoSansCJK-Regular.ttc")
@@ -375,7 +376,7 @@ class Lukis:
         suhu = " · ".join(f"{ang(x, 0)}°C" for x in (cpu.get("suhu"),) if x)
         ghz = " / ".join(ang(m / 1000, 1) for m in cpu["mhz"][:3] if m)
         tiga = [
-            (cpu["persen"], "CPU" if cpu["utuh"] else "Termux CPU", (ghz + " GHz") if ghz else "", suhu, "merah" if cpu["persen"] > 85 else "biru", "cip"),
+            (cpu["persen"], "CPU" if cpu["utuh"] else CPU_SENDIRI, (ghz + " GHz") if ghz else "", suhu, "merah" if cpu["persen"] > 85 else "biru", "cip"),
             (pr, "RAM", f"{ang(ram['pakai'] / 2**30, 1)} / {ang(ram['total'] / 2**30, 1)} GB",
              f"swap {ang(100 * ram['swap'] / ram['swap_total'], 0)}%" if ram["swap_total"] else "", "merah" if pr > 90 else "ungu", "ram"),
             (pb, "Battery", ("Charging" if isi else f"{ang(n['total'], 0)} mA") if pb is not None else "not readable",
@@ -413,7 +414,7 @@ class Lukis:
         if n["jam"] is not None:
             self.teks(im, x0 + w - u(34), u(48), f"≈ {ang(n['jam'], 1)}% per hour", 29, "oranye" if n["jam"] > 15 else "aksen", 700, kanan=True)
         bag = [("Screen", n["layar"], "kuning"), ("GPU", n["gpu"], "ungu"), ("App CPU", n["cpu"], "biru"), ("Modem, standby, other", n["lain"], "abu")] \
-            if n["layar_ada"] else [("Termux CPU", n["cpu"], "biru"), ("Screen and other", n["lain"], "abu")]
+            if n["layar_ada"] else [(CPU_SENDIRI, n["cpu"], "biru"), ("Screen and other", n["lain"], "abu")]
         self.bertumpuk(im, x, u(84), w - u(68), u(26), [(v, wr) for _, v, wr in bag])
         lebar = (w - u(68)) / 2
         for i, (s, v, wr) in enumerate(bag):
